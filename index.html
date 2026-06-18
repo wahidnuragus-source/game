@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sentinel Angin — Sistem Peringatan Dini IoT</title>
+<style>
+  :root{
+    --bg:#070d16; --panel:#0e1726; --panel2:#152234; --line:#23344e;
+    --txt:#e6f0ff; --dim:#7d93b5; --cyan:#22d3ee; --green:#4ade80;
+    --amber:#fbbf24; --red:#f87171; --violet:#a78bfa; --wa:#25d366;
+    --ink:#040810;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--txt);
+    font-family:'Segoe UI',system-ui,sans-serif;touch-action:manipulation}
+  #app{display:flex;flex-direction:column;height:100dvh;max-width:540px;margin:0 auto;position:relative}
+
+  header{display:flex;align-items:center;gap:9px;padding:8px 12px;
+    background:linear-gradient(180deg,#0c1626,#091120);border-bottom:1px solid var(--line)}
+  .logo{font-weight:800;font-size:14px;line-height:1.15}
+  .logo b{color:var(--cyan)} .logo small{display:block;color:var(--dim);font-size:8.5px;letter-spacing:1.3px}
+  .conn{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:10px;color:var(--dim)}
+  .dot{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 1.4s infinite}
+  @keyframes pulse{50%{opacity:.4}}
+  .score{text-align:right}.score span{display:block;font-size:8px;color:var(--dim);letter-spacing:1px}.score b{font-size:15px;color:var(--amber)}
+
+  /* status banner */
+  .banner{padding:8px 12px;font-weight:800;font-size:13px;text-align:center;letter-spacing:.5px;
+    border-bottom:1px solid var(--line);transition:.4s}
+  .banner.aman{background:#0c2417;color:var(--green)}
+  .banner.waspada{background:#2a230c;color:var(--amber)}
+  .banner.bahaya{background:#2e0f12;color:var(--red);animation:flash 1s infinite}
+  @keyframes flash{50%{background:#451217}}
+
+  .dash{flex:1;overflow-y:auto;padding:10px 12px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
+  .gauge{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;position:relative;overflow:hidden}
+  .gauge .lbl{font-size:9.5px;color:var(--dim);letter-spacing:.6px;display:flex;align-items:center;gap:5px}
+  .gauge .lbl .ic{font-size:13px}
+  .gauge .val{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.25;margin-top:2px}
+  .gauge .unit{font-size:11px;color:var(--dim);font-weight:600}
+  .gauge .sub{font-size:9px;color:var(--dim);margin-top:1px}
+  .gauge .meter{height:4px;border-radius:4px;background:#1a2942;margin-top:6px;overflow:hidden}
+  .gauge .meter i{display:block;height:100%;background:var(--cyan);transition:.4s}
+  .gauge.alert .val{color:var(--red)} .gauge.warn .val{color:var(--amber)}
+
+  /* wind direction compass */
+  .wind{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center}
+  .compass{width:74px;height:74px;margin:4px auto;position:relative;border-radius:50%;
+    border:2px solid var(--line);background:radial-gradient(circle,#0d1828,#0a1320)}
+  .compass .n{position:absolute;top:2px;left:50%;transform:translateX(-50%);font-size:8px;color:var(--dim)}
+  .arrow{position:absolute;left:50%;top:50%;width:3px;height:30px;background:linear-gradient(180deg,var(--red),var(--cyan));
+    transform-origin:bottom center;transform:translate(-50%,-100%) rotate(0deg);border-radius:3px;transition:.4s}
+
+  canvas#radar{width:100%;height:150px;display:block;border-radius:12px;background:#0a1320;border:1px solid var(--line);margin-bottom:8px}
+
+  /* chart */
+  canvas#chart{width:100%;height:90px;display:block;border-radius:12px;background:#0a1320;border:1px solid var(--line);margin-bottom:8px}
+  .chart-lbl{font-size:9px;color:var(--dim);margin:-4px 0 8px 2px}
+
+  /* log */
+  .log{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 10px;font-size:11px;max-height:96px;overflow-y:auto}
+  .log .e{padding:3px 0;border-bottom:1px solid #15243a;color:var(--dim);line-height:1.4}
+  .log .e:last-child{border:none}
+  .log .e b{color:var(--txt)} .log .e.wa{color:var(--wa)} .log .e.danger{color:var(--red)} .log .e.ok{color:var(--green)}
+
+  footer{padding:9px 12px;background:linear-gradient(0deg,#0c1626,#091120);border-top:1px solid var(--line);display:flex;gap:8px}
+  .btn{flex:1;padding:13px 8px;border-radius:11px;border:1px solid var(--line);background:var(--panel2);
+    color:var(--txt);font-weight:700;font-size:12.5px;cursor:pointer;line-height:1.2}
+  .btn .s{display:block;font-size:9px;color:var(--dim);font-weight:500}
+  .btn.wa{background:#0d2e1c;border-color:var(--wa);color:var(--wa)}
+  .btn.danger{background:#2e1216;border-color:var(--red);color:var(--red)}
+  .btn:active{transform:translateY(1px)} .btn:disabled{opacity:.4}
+
+  .overlay{position:absolute;inset:0;background:#040810ee;backdrop-filter:blur(3px);
+    display:flex;align-items:center;justify-content:center;padding:18px;z-index:50}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;max-width:470px;width:100%;max-height:92%;overflow:auto}
+  .card h1{font-size:20px;margin-bottom:6px} .card h2{font-size:14px;color:var(--cyan);margin:14px 0 6px}
+  .card p{font-size:12.5px;color:var(--dim);line-height:1.6;margin-bottom:8px}
+  .card ul{font-size:12px;color:var(--dim);line-height:1.7;padding-left:18px;margin-bottom:8px}
+  .card b{color:var(--txt)} .hide{display:none!important}
+  .big{font-size:44px;text-align:center;margin:6px 0}
+  .toast{position:absolute;left:50%;top:120px;transform:translateX(-50%);background:#0c1626f2;
+    border:1px solid var(--cyan);padding:9px 15px;border-radius:11px;font-size:12px;z-index:40;
+    opacity:0;transition:.25s;pointer-events:none;font-weight:700;text-align:center;max-width:90%}
+  .toast.show{opacity:1}
+  .toast.wa{border-color:var(--wa);color:var(--wa)} .toast.bad{border-color:var(--red);color:var(--red)}
+  .stat-row{display:flex;justify-content:space-between;font-size:13px;padding:6px 0;border-bottom:1px solid #15243a}
+  .stat-row b{font-variant-numeric:tabular-nums}
+  .arch{font-size:11px;color:var(--dim);background:#0a1320;border:1px solid var(--line);border-radius:10px;padding:10px;line-height:1.7;margin:8px 0}
+  .arch b{color:var(--cyan)}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="logo"><b>🌀 Sentinel Angin</b><small>SISTEM PERINGATAN DINI IoT · NodeMCU ESP8266</small></div>
+    <div class="conn"><span class="dot" id="dot"></span><span id="connTxt">online</span></div>
+    <div class="score" style="margin-left:8px"><span>SKOR</span><b id="score">0</b></div>
+  </header>
+
+  <div class="banner aman" id="banner">● STATUS: AMAN — Pemantauan Normal</div>
+
+  <div class="dash">
+    <canvas id="radar"></canvas>
+
+    <div class="grid">
+      <div class="gauge" id="gWind">
+        <div class="lbl"><span class="ic">🌬️</span>KECEPATAN ANGIN</div>
+        <div class="val">0<span class="unit"> km/j</span></div>
+        <div class="sub">anemometer</div>
+        <div class="meter"><i style="width:0%"></i></div>
+      </div>
+      <div class="wind" id="gDir">
+        <div class="lbl" style="justify-content:center"><span class="ic">🧭</span>ARAH ANGIN</div>
+        <div class="compass"><span class="n">N</span><div class="arrow" id="arrow"></div></div>
+        <div class="sub" id="dirTxt" style="font-size:11px;color:var(--cyan);font-weight:700">U 0°</div>
+      </div>
+      <div class="gauge" id="gTemp">
+        <div class="lbl"><span class="ic">🌡️</span>SUHU</div>
+        <div class="val">0<span class="unit"> °C</span></div>
+        <div class="sub">BME280</div>
+        <div class="meter"><i style="width:0%"></i></div>
+      </div>
+      <div class="gauge" id="gHum">
+        <div class="lbl"><span class="ic">💧</span>KELEMBABAN</div>
+        <div class="val">0<span class="unit"> %</span></div>
+        <div class="sub">BME280</div>
+        <div class="meter"><i style="width:0%"></i></div>
+      </div>
+      <div class="gauge" id="gPres" style="grid-column:span 2">
+        <div class="lbl"><span class="ic">📊</span>TEKANAN UDARA</div>
+        <div class="val">0<span class="unit"> hPa</span></div>
+        <div class="sub">BME280 · penurunan tajam = indikasi cuaca ekstrem</div>
+        <div class="meter"><i style="width:0%"></i></div>
+      </div>
+    </div>
+
+    <canvas id="chart"></canvas>
+    <div class="chart-lbl">Tren kecepatan angin & tekanan (60 detik terakhir) — dikirim ke database tiap detik</div>
+
+    <div class="log" id="log"></div>
+  </div>
+
+  <footer>
+    <button class="btn" id="btnVerify">🔍 Verifikasi<span class="s">cek data sensor</span></button>
+    <button class="btn wa" id="btnWA">📲 Kirim WA<span class="s">notifikasi warga</span></button>
+    <button class="btn danger" id="btnSiren">🚨 Sirine<span class="s">evakuasi</span></button>
+  </footer>
+
+  <div class="toast" id="toast"></div>
+
+  <!-- intro -->
+  <div class="overlay" id="ovStart">
+    <div class="card">
+      <h1>🌀 Sentinel Angin</h1>
+      <p>Anda adalah <b>operator pusat kendali</b> sistem peringatan dini puting beliung berbasis <b>Internet of Things</b>. Tugas Anda: memantau data sensor real-time, mengenali tanda cuaca ekstrem, dan mengirim peringatan <b>tepat waktu</b> untuk menyelamatkan warga.</p>
+
+      <h2>Arsitektur Sistem</h2>
+      <div class="arch">
+        <b>NodeMCU ESP8266</b> (pusat kendali) ← membaca →<br>
+        🌬️ <b>Anemometer</b> (kecepatan & arah angin)<br>
+        🌡️ <b>BME280</b> (suhu, kelembaban, tekanan)<br>
+        ↓ kirim via WiFi ↓<br>
+        🗄️ <b>Database</b> → 🖥️ <b>Dashboard web</b> → 📲 <b>Notifikasi WhatsApp</b>
+      </div>
+
+      <h2>Cara Bermain</h2>
+      <ul>
+        <li>Pantau gauge & grafik. Saat angin & penurunan tekanan menandakan bahaya, bertindak cepat.</li>
+        <li><b>🔍 Verifikasi</b> — pastikan lonjakan bukan gangguan sensor (false alarm) sebelum menyebar panik.</li>
+        <li><b>📲 Kirim WA</b> — peringatan dini ke warga. Kirim saat <b>WASPADA</b>: poin maksimal.</li>
+        <li><b>🚨 Sirine</b> — perintah evakuasi. Hanya saat <b>BAHAYA</b> nyata.</li>
+        <li>Telat memperingatkan = korban (skor turun). Salah alarm = warga tak percaya lain kali.</li>
+      </ul>
+      <h2>Tujuan</h2>
+      <p>Lewati <b>beberapa episode cuaca</b>, minimalkan dampak bencana lewat keputusan mitigasi yang tepat. Skor tinggi = nyawa terselamatkan.</p>
+      <button class="btn" id="btnPlay" style="width:100%;background:linear-gradient(180deg,#1bbfdb,#1190c0);border-color:#33d6f0;color:#04141c;margin-top:6px">▶ Mulai Bertugas</button>
+    </div>
+  </div>
+
+  <!-- end -->
+  <div class="overlay hide" id="ovEnd">
+    <div class="card">
+      <h1 id="endTitle"></h1>
+      <div class="big" id="endIcon"></div>
+      <div id="endStats"></div>
+      <p id="endMsg" style="margin-top:10px"></p>
+      <button class="btn" id="btnRestart" style="width:100%;background:linear-gradient(180deg,#1bbfdb,#1190c0);border-color:#33d6f0;color:#04141c;margin-top:10px">Bertugas Lagi</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+
+/* ---------------- state ---------------- */
+let S;
+function reset(){
+  S={
+    t:0, episode:0, score:0, lives_saved:0, false_alarms:0,
+    wind:8, dir:90, temp:30, hum:65, pres:1010,
+    histW:[], histP:[],
+    phase:'calm',           // calm | building | warning | tornado | passed
+    phaseT:0,
+    threatActive:false, verified:false, waSent:false, sirenSent:false,
+    warnWindowHit:false, gameOver:false,
+    episodes:[
+      {build:6, warn:5, peak:8, isReal:true,  maxWind:95},   // real tornado
+      {build:5, warn:4, peak:3, isReal:false, maxWind:48},   // false alarm (gust only)
+      {build:7, warn:6, peak:10,isReal:true,  maxWind:120},  // strong real
+      {build:5, warn:5, peak:7, isReal:true,  maxWind:88},
+    ],
+    running:false
+  };
+}
+reset();
+
+/* ---------------- radar canvas ---------------- */
+const radar=$('radar'), rx=radar.getContext('2d');
+const chart=$('chart'), cx=chart.getContext('2d');
+function fitCanvas(c){const dpr=Math.min(devicePixelRatio||1,2);const w=c.clientWidth,h=c.clientHeight;
+  c.width=w*dpr;c.height=h*dpr;c.getContext('2d').setTransform(dpr,0,0,dpr,0,0);return {w,h};}
+let RAD,CHT;
+function fitAll(){RAD=fitCanvas(radar);CHT=fitCanvas(chart);}
+addEventListener('resize',fitAll);
+
+let stormAngle=0;
+function drawRadar(){
+  const {w,h}=RAD;rx.clearRect(0,0,w,h);
+  const cxp=w/2,cyp=h/2,R=Math.min(w,h)/2-6;
+  // rings
+  rx.strokeStyle='#16263c';rx.lineWidth=1;
+  for(let i=1;i<=3;i++){rx.beginPath();rx.arc(cxp,cyp,R*i/3,0,7);rx.stroke();}
+  rx.beginPath();rx.moveTo(cxp-R,cyp);rx.lineTo(cxp+R,cyp);rx.moveTo(cxp,cyp-R);rx.lineTo(cxp,cyp+R);rx.stroke();
+  // sweep
+  stormAngle+=0.04;
+  const sweepCol=S.phase==='tornado'?'#f8717133':S.phase==='warning'?'#fbbf2433':'#22d3ee2e';
+  const g=rx.createConicGradient(stormAngle,cxp,cyp);
+  g.addColorStop(0,sweepCol);g.addColorStop(0.12,'transparent');
+  rx.fillStyle=g;rx.beginPath();rx.arc(cxp,cyp,R,0,7);rx.fill();
+  // storm blip — distance shrinks as it approaches
+  let dist=1, blipCol='#22d3ee';
+  if(S.phase==='building'){dist=0.85-S.phaseT*0.05;blipCol='#fbbf24';}
+  else if(S.phase==='warning'){dist=0.5-S.phaseT*0.05;blipCol='#fbbf24';}
+  else if(S.phase==='tornado'){dist=Math.max(0.05,0.18-S.phaseT*0.02);blipCol='#f87171';}
+  else if(S.phase==='passed'){dist=0.1+S.phaseT*0.05;blipCol='#4ade80';}
+  if(S.phase!=='calm'){
+    dist=Math.max(0.04,Math.min(0.95,dist));
+    const ang=(S.dir-90)*Math.PI/180;
+    const bx=cxp+Math.cos(ang)*R*dist, by=cyp+Math.sin(ang)*R*dist;
+    const sz=S.phase==='tornado'?9:6;
+    rx.fillStyle=blipCol;rx.shadowColor=blipCol;rx.shadowBlur=14;
+    rx.beginPath();rx.arc(bx,by,sz,0,7);rx.fill();rx.shadowBlur=0;
+    // spiral hint for tornado
+    if(S.phase==='tornado'){
+      rx.strokeStyle=blipCol+'88';rx.lineWidth=1.5;rx.beginPath();
+      for(let a=0;a<12;a+=0.3){const r2=a*1.4;rx.lineTo(bx+Math.cos(a+stormAngle*3)*r2,by+Math.sin(a+stormAngle*3)*r2);}rx.stroke();
+    }
+  }
+  rx.fillStyle='#7d93b5';rx.font='9px sans-serif';rx.textAlign='left';
+  rx.fillText('RADAR · pos. relatif sel cuaca',8,14);
+}
+
+function drawChart(){
+  const {w,h}=CHT;cx.clearRect(0,0,w,h);
+  const n=60; const W=S.histW.slice(-n), P=S.histP.slice(-n);
+  if(W.length<2)return;
+  const pad=4;
+  // wind (0..130)
+  cx.strokeStyle='#22d3ee';cx.lineWidth=2;cx.beginPath();
+  W.forEach((v,i)=>{const x=pad+(i/(n-1))*(w-2*pad);const y=h-pad-(v/130)*(h-2*pad);i?cx.lineTo(x,y):cx.moveTo(x,y);});
+  cx.stroke();
+  // pressure (980..1015) inverted-ish, scaled
+  cx.strokeStyle='#a78bfa';cx.lineWidth=1.5;cx.beginPath();
+  P.forEach((v,i)=>{const x=pad+(i/(n-1))*(w-2*pad);const norm=(v-980)/(1018-980);const y=h-pad-norm*(h-2*pad);i?cx.lineTo(x,y):cx.moveTo(x,y);});
+  cx.stroke();
+  cx.fillStyle='#22d3ee';cx.font='9px sans-serif';cx.fillText('● angin',6,12);
+  cx.fillStyle='#a78bfa';cx.fillText('● tekanan',54,12);
+}
+
+/* ---------------- simulation tick ---------------- */
+let acc=0,lastTs=0;
+function loop(ts){
+  const dt=(ts-lastTs)/1000;lastTs=ts;
+  if(S.running&&!S.gameOver){
+    acc+=dt;S.t+=dt;S.phaseT+=dt;
+    if(acc>=1){acc=0;tick();}
+    // smooth sensor noise each frame
+    animateSensors();
+  }
+  drawRadar();drawChart();
+  requestAnimationFrame(loop);
+}
+
+function ep(){return S.episodes[S.episode];}
+
+function tick(){
+  const e=ep();
+  // phase machine
+  if(S.phase==='calm'){
+    targetWind=6+Math.random()*6; targetPres=1010; targetTemp=30; targetHum=65;
+    if(S.phaseT>4){S.phase='building';S.phaseT=0;S.threatActive=true;S.verified=false;S.waSent=false;S.sirenSent=false;S.warnWindowHit=false;
+      log(`⚠️ Sensor mendeteksi perubahan: angin & tekanan mulai bergerak`, '');
+      setBanner('waspada');}
+  }
+  else if(S.phase==='building'){
+    targetWind=20+S.phaseT*4; targetPres=1010-S.phaseT*2.2; targetTemp=30+S.phaseT*0.3; targetHum=65+S.phaseT*2;
+    if(S.phaseT>e.build){S.phase='warning';S.phaseT=0;
+      log(`🟡 Kondisi WASPADA — indikasi cuaca ekstrem menguat`,'danger');}
+  }
+  else if(S.phase==='warning'){
+    targetWind=45+S.phaseT*5; targetPres=995-S.phaseT*2.5; targetHum=85+S.phaseT;
+    S.warnWindowHit=true;
+    if(S.phaseT>e.warn){
+      if(e.isReal){S.phase='tornado';S.phaseT=0;setBanner('bahaya');
+        log(`🔴 PUTING BELIUNG TERDETEKSI — angin ekstrem!`,'danger');}
+      else{S.phase='passed';S.phaseT=0;
+        log(`🟢 Hanya hembusan kencang (gust). Ancaman menurun.`,'ok');}
+    }
+  }
+  else if(S.phase==='tornado'){
+    targetWind=e.maxWind; targetPres=978; targetHum=95;
+    if(S.phaseT>e.peak){S.phase='passed';S.phaseT=0;
+      evaluateEpisode();
+      log(`🟢 Puting beliung berlalu. Evaluasi respons…`,'');}
+  }
+  else if(S.phase==='passed'){
+    targetWind=10; targetPres=1010; targetHum=68;
+    if(S.phaseT>4){
+      if(!e.isReal) evaluateEpisode(); // false alarm episode evaluated here
+      nextEpisode();
+    }
+  }
+  // push history
+  S.histW.push(S.wind); S.histP.push(S.pres);
+  if(S.histW.length>120){S.histW.shift();S.histP.shift();}
+  // drift wind direction slowly
+  S.dir=(S.dir+ (S.phase==='tornado'?6:1.2))%360;
+  renderGauges();
+}
+
+let targetWind=8,targetPres=1010,targetTemp=30,targetHum=65;
+function animateSensors(){
+  const k=0.06;
+  const noise=()=> (Math.random()-0.5)* (S.phase==='tornado'?6: S.phase==='calm'?1.2:3);
+  S.wind += (targetWind-S.wind)*k + noise()*0.15;
+  S.pres += (targetPres-S.pres)*k + (Math.random()-0.5)*0.3;
+  S.temp += (targetTemp-S.temp)*k*0.5;
+  S.hum  += (targetHum-S.hum)*k;
+  S.wind=Math.max(0,S.wind);
+}
+
+/* ---------------- gauges ---------------- */
+function setVal(g,val,unit,pct,cls){
+  const el=$(g);
+  el.querySelector('.val').innerHTML=`${val}<span class="unit"> ${unit}</span>`;
+  const m=el.querySelector('.meter i'); if(m)m.style.width=Math.max(0,Math.min(100,pct))+'%';
+  el.classList.remove('warn','alert'); if(cls)el.classList.add(cls);
+  if(m){m.style.background= cls==='alert'?'var(--red)':cls==='warn'?'var(--amber)':'var(--cyan)';}
+}
+const DIRS=['U','TL','T','TG','S','BD','B','BL'];
+function renderGauges(){
+  const wc=S.wind>70?'alert':S.wind>40?'warn':null;
+  setVal('gWind',S.wind.toFixed(0),'km/j',(S.wind/130)*100,wc);
+  setVal('gTemp',S.temp.toFixed(1),'°C',((S.temp-20)/20)*100,null);
+  const hc=S.hum>90?'warn':null;
+  setVal('gHum',S.hum.toFixed(0),'%',S.hum,hc);
+  const pc=S.pres<990?'alert':S.pres<1000?'warn':null;
+  setVal('gPres',S.pres.toFixed(0),'hPa',((S.pres-975)/(1018-975))*100,pc);
+  // direction
+  $('arrow').style.transform=`translate(-50%,-100%) rotate(${S.dir}deg)`;
+  $('dirTxt').textContent=`${DIRS[Math.round(S.dir/45)%8]} ${S.dir.toFixed(0)}°`;
+}
+
+/* ---------------- banner ---------------- */
+function setBanner(state){
+  const b=$('banner');b.className='banner '+state;
+  b.textContent= state==='aman'?'● STATUS: AMAN — Pemantauan Normal'
+    : state==='waspada'?'▲ STATUS: WASPADA — Pantau Ketat'
+    : '■ STATUS: BAHAYA — Puting Beliung!';
+}
+
+/* ---------------- actions ---------------- */
+$('btnVerify').onclick=()=>{
+  if(!S.running)return;
+  S.verified=true;
+  const e=ep();
+  if(S.phase==='warning'||S.phase==='building'){
+    if(e.isReal){toast('✅ Terverifikasi: data sensor valid, ancaman NYATA','');S.score+=10;log('🔍 Operator memverifikasi data — sensor konsisten, ancaman nyata','ok');}
+    else{toast('✅ Terverifikasi: hanya gust, BUKAN puting beliung','');S.score+=15;log('🔍 Verifikasi: lonjakan dari hembusan lokal, bukan tornado','ok');}
+  }else{
+    toast('Data normal, tidak ada anomali','');
+  }
+  S.score=Math.max(0,S.score);$('score').textContent=S.score;
+};
+
+$('btnWA').onclick=()=>{
+  if(!S.running||S.waSent)return;
+  S.waSent=true;
+  const e=ep();
+  if(S.phase==='warning'){
+    S.score+=30;toast('📲 Peringatan dini WhatsApp terkirim — TIMING SEMPURNA!','wa');
+    log(`📲 WA broadcast: "PERINGATAN DINI: potensi puting beliung, warga siaga & amankan diri"`,'wa');
+  }else if(S.phase==='building'){
+    S.score+=15;toast('📲 WA terkirim — sedikit terlalu dini, tapi baik','wa');
+    log('📲 WA broadcast peringatan dini (agak dini)','wa');
+  }else if(S.phase==='tornado'){
+    S.score+=5;toast('📲 WA terkirim — terlambat! Tornado sudah datang','bad');
+    log('📲 WA terkirim saat tornado sudah melanda (terlambat)','danger');
+  }else if(!e.isReal&&(S.phase==='warning'||S.phase==='building')){
+    // handled above by phase==='warning' path
+  }else{
+    S.false_alarms++;S.score-=20;toast('⚠️ False alarm! Tak ada ancaman — warga panik sia-sia','bad');
+    log('📲 WA terkirim tanpa ancaman nyata — kredibilitas turun','danger');
+  }
+  S.score=Math.max(0,S.score);$('score').textContent=S.score;
+};
+
+$('btnSiren').onclick=()=>{
+  if(!S.running||S.sirenSent)return;
+  S.sirenSent=true;
+  if(S.phase==='tornado'){
+    S.score+=25;S.lives_saved+=40;toast('🚨 Sirine evakuasi! Warga berlindung — nyawa terselamatkan','');
+    log('🚨 Sirine evakuasi diaktifkan saat bahaya nyata — warga selamat','ok');
+  }else if(S.phase==='warning'){
+    S.score+=12;S.lives_saved+=20;toast('🚨 Sirine dini — warga mulai evakuasi','');
+    log('🚨 Sirine diaktifkan saat WASPADA — evakuasi dini','ok');
+  }else{
+    S.false_alarms++;S.score-=25;toast('🚨 Sirine palsu! Evakuasi tak perlu — warga kehilangan kepercayaan','bad');
+    log('🚨 Sirine diaktifkan tanpa bahaya — false alarm','danger');
+  }
+  S.score=Math.max(0,S.score);$('score').textContent=S.score;
+};
+
+/* ---------------- episode evaluation ---------------- */
+function evaluateEpisode(){
+  const e=ep();
+  if(e.isReal){
+    if(!S.waSent && !S.sirenSent){
+      S.score-=30; S.lives_saved-=30;
+      toast('💔 Tidak ada peringatan — korban berjatuhan','bad');
+      log('💔 Episode berakhir tanpa peringatan apa pun — dampak besar','danger');
+    }else if(!S.sirenSent){
+      log('⚠️ Peringatan WA terkirim tapi evakuasi (sirine) terlewat','danger');
+    }else{
+      S.lives_saved+=30;
+      log('🌟 Respons mitigasi lengkap — dampak diminimalkan','ok');
+    }
+  }else{
+    // false alarm episode: reward restraint
+    if(!S.waSent && !S.sirenSent){
+      S.score+=25;
+      toast('🌟 Tepat! Anda menahan diri dari false alarm','');
+      log('🌟 Tidak menyebar peringatan palsu — kredibilitas terjaga','ok');
+    }
+  }
+  S.score=Math.max(0,S.score);$('score').textContent=S.score;
+}
+
+function nextEpisode(){
+  S.episode++;
+  if(S.episode>=S.episodes.length){endGame();return;}
+  S.phase='calm';S.phaseT=0;S.threatActive=false;
+  S.verified=false;S.waSent=false;S.sirenSent=false;
+  setBanner('aman');
+  log(`— Episode ${S.episode+1} dimulai · sistem memantau —`,'');
+}
+
+/* ---------------- log & toast ---------------- */
+function log(msg,cls){
+  const l=$('log');const e=document.createElement('div');
+  e.className='e'+(cls?' '+cls:'');
+  const time=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  e.innerHTML=`<b>${time}</b> · ${msg}`;
+  l.insertBefore(e,l.firstChild);
+  while(l.children.length>30)l.removeChild(l.lastChild);
+}
+let tT;function toast(m,cls){const t=$('toast');t.textContent=m;
+  t.className='toast show'+(cls?' '+cls:'');clearTimeout(tT);
+  tT=setTimeout(()=>t.className='toast',2200);}
+
+/* ---------------- end ---------------- */
+function endGame(){
+  S.gameOver=true;S.running=false;
+  const saved=Math.max(0,S.lives_saved);
+  let title,icon,msg;
+  if(S.score>=140){title='🏆 Operator Teladan';icon='🛡️';msg='Respons mitigasi Anda hampir sempurna. Sistem peringatan dini IoT bekerja maksimal menyelamatkan warga.';}
+  else if(S.score>=80){title='✅ Tugas Berhasil';icon='📡';msg='Mitigasi berjalan baik dengan beberapa ruang perbaikan pada ketepatan waktu peringatan.';}
+  else{title='⚠️ Perlu Evaluasi';icon='🔧';msg='Beberapa peringatan terlambat atau keliru. Latih kembali pembacaan tren tekanan & angin sebelum bertindak.';}
+  $('endTitle').textContent=title;$('endIcon').textContent=icon;
+  $('endStats').innerHTML=`
+    <div class="stat-row"><span>Skor akhir</span><b style="color:var(--amber)">${S.score}</b></div>
+    <div class="stat-row"><span>Estimasi warga terselamatkan</span><b style="color:var(--green)">${saved}</b></div>
+    <div class="stat-row"><span>Peringatan palsu (false alarm)</span><b style="color:${S.false_alarms?'var(--red)':'var(--green)'}">${S.false_alarms}</b></div>
+    <div class="stat-row"><span>Episode cuaca dilalui</span><b>${S.episodes.length}</b></div>`;
+  $('endMsg').textContent=msg;
+  $('ovEnd').classList.remove('hide');
+}
+$('btnRestart').onclick=()=>{reset();$('ovEnd').classList.add('hide');startGame();};
+$('btnPlay').onclick=()=>{$('ovStart').classList.add('hide');startGame();};
+
+function startGame(){
+  fitAll();S.running=true;setBanner('aman');
+  $('log').innerHTML='';
+  log('Sistem aktif — NodeMCU ESP8266 terhubung, sensor streaming ke database','ok');
+  log('Episode 1 dimulai · pemantauan normal','');
+  renderGauges();
+}
+
+/* init */
+fitAll();renderGauges();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
